@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <script>
+            {
+                const p = new URLSearchParams(location.search);
+                if (p.has("display") && p.get("display") !== "0" && p.get("display") !== "false") {
+                    p.delete("display");
+                    const qs = p.toString();
+                    location.replace("./display.html" + (qs ? "?" + qs : ""));
+                }
+            }
+        </script>
+        <link rel="stylesheet" href="stylesheets/style.css" />
+        <title>10k-ime</title>
+    </head>
+    <body>
+        <div class="app-container">
+            <!-- Header Area -->
+            <div class="header-area">
+                <textarea readonly placeholder="Type here..." id="buffer">Loading...</textarea>
+            </div>
+
+            <!-- 3x5 Button Grid -->
+            <div class="button-grid">
+                <!-- Row 1 -->
+                <button class="btn" id="00"></button>
+                <button class="btn" id="01"></button>
+                <button class="btn" id="02"></button>
+                <button class="btn" id="03"></button>
+                <button class="btn" id="04"></button>
+
+                <!-- Row 2 -->
+                <button class="btn" id="10"></button>
+                <button class="btn" id="11"></button>
+                <button class="btn" id="12"></button>
+                <button class="btn" id="13"></button>
+                <button class="btn" id="14"></button>
+
+                <!-- Row 3 -->
+                <button class="btn" id="20"></button>
+                <button class="btn" id="21"></button>
+                <button class="btn" id="22"></button>
+                <button class="btn" id="23"></button>
+                <button class="btn" id="24"></button>
+            </div>
+        </div>
+        <script type="module" src="runner/maps.js"></script>
+        <script type="module" src="runner/read_data.js"></script>
+        <script type="module" src="runner/ranker.js"></script>
+        <script type="module" src="runner/main.js"></script>
+    </body>
+</html>

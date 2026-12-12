@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-Hant">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <link rel="stylesheet" href="stylesheets/style.css" />
+        <title>10k-ime · 顯示端</title>
+    </head>
+    <body>
+        <div class="app-container display-only" id="display-app">
+            <div class="header-area">
+                <div class="buffer-view display-view" id="display-view"></div>
+                <div class="status-bar display-bar" id="display-bar">
+                    <button type="button" class="status-mark display-btn" id="btn-smaller" title="縮小字體">A−</button>
+                    <button type="button" class="status-mark display-btn" id="btn-larger" title="放大字體">A+</button>
+                    <button type="button" class="status-mark display-btn" id="btn-flip" title="翻轉 180°">⇅</button>
+                    <button type="button" class="status-mark sync-mark" id="btn-room" data-sync="off">⇄ 房間碼</button>
+                </div>
+            </div>
+        </div>
+        <script type="module" src="runner/display.js"></script>
+    </body>
+</html>

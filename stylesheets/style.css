@@ -1,0 +1,571 @@
+/* 10-key IME: text on top, candidate bar, then the 2 x 5 keys.
+   Colors are tokens so light and dark mode only swap values.
+   Label size is set per button by fit_text() in main.js (largest that fits). */
+
+/* Zhuyin tone marks (ˇˋˊ˙ˉ) come out with no width in some Latin fonts
+   (Verdana on Windows). Draw just those five from a Chinese font already on
+   the device. Nothing is downloaded. */
+@font-face {
+    font-family: "Zhuyin Tones";
+    src: local("Microsoft JhengHei"), local("Microsoft JhengHei UI"), local("PingFang TC"),
+        local("PingFangTC-Regular"), local("Heiti TC"), local("Noto Sans CJK TC"), local("NotoSansCJKtc-Regular"),
+        local("Noto Sans TC"), local("Source Han Sans TC"), local("Noto Sans CJK JP"), local("IPAGothic");
+    unicode-range: U+02C7, U+02C9-02CB, U+02D9;
+}
+
+:root {
+    --bg: #eef0f3;
+    --surface: #ffffff;
+    --text: #1d2129;
+    --border: #d5d9e0;
+    --shadow: 0 1px 0 rgba(0, 0, 0, 0.14);
+    --press: brightness(0.88);
+    --radius: 10px;
+    --gap: 6px;
+    /* Latin text uses a font where capital I (with bars) and small l (with a
+       tail) look different: Verdana or Tahoma (Windows, Mac, iPhone), else a
+       built-in monospace font (Android, Linux). Chinese falls through to the
+       CJK fonts after it. Only fonts already on the device; nothing downloads. */
+    --font: "Zhuyin Tones", Verdana, Tahoma, "DejaVu Sans Mono", "Noto Sans Mono", "Droid Sans Mono", "Roboto Mono",
+        Menlo, Consolas, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", monospace;
+
+    /* candidate bar */
+    --cand: #f7f8fa;
+    --cand-first: #2563eb; /* slot 1: what Space commits */
+    --accent: #2563eb;      /* cursor, word being typed */
+    --muted: #8a919c;
+
+    /* key colors: background / label */
+    --input-bg: #ffffff;    --input-fg: #1d2129;  /* letters, consonants, numbers */
+    --group-bg: #e3edff;    --group-fg: #1e4fbf;  /* consonant groups */
+    --vowel-bg: #efe6ff;    --vowel-fg: #6b35c9;  /* vowels */
+    --coda-bg: #e2f5ea;     --coda-fg: #17794a;   /* codas */
+    --tone-bg: #fff1d6;     --tone-fg: #a35a00;   /* tones */
+    --punc-bg: #dff4f6;     --punc-fg: #0f6f7a;   /* punctuation */
+    --space-bg: #ffffff;    --space-fg: #1d2129;  /* space */
+    /* function keys */
+    --fn-bg: #2563eb;       --fn-fg: #ffffff;     /* Fn and ✕ (same corner) */
+    --menu-bg: #4a5466;     --menu-fg: #ffffff;   /* opens a menu: Fn 123 ?! abc… "…" */
+    --edit-bg: #fde3e3;     --edit-fg: #b42323;   /* changes the text: ⌫ ↵ ⌧ */
+    --action-bg: #d6dbe3;   --action-fg: #2f3640; /* leaves the text: ✕ ⇧ ⧉ 🔊 EN⇄中 */
+    --on-ring: #1e4fbf;     /* selected consonant group */
+    --off-fg: #b4bac4;      /* disabled */
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #15171b;
+        --surface: #1e2127;
+        --text: #e8eaee;
+        --border: #30353e;
+        --shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+        --press: brightness(1.25);
+        --cand: #1e2127;
+        --cand-first: #7aa7ff;
+        --accent: #7aa7ff;
+        --muted: #6b717c;
+
+        --input-bg: #2a2e36;    --input-fg: #e8eaee;
+        --group-bg: #1f2f52;    --group-fg: #a9c4ff;
+        --vowel-bg: #2e2347;    --vowel-fg: #cbb2ff;
+        --coda-bg: #18382a;     --coda-fg: #8fdcb0;
+        --tone-bg: #3d2d12;     --tone-fg: #ffc46b;
+        --punc-bg: #133a3f;     --punc-fg: #86dde6;
+        --space-bg: #2a2e36;    --space-fg: #e8eaee;
+        --fn-bg: #7aa7ff;       --fn-fg: #0d1526;
+        --menu-bg: #8d9ab0;     --menu-fg: #11141a;
+        --edit-bg: #45201f;     --edit-fg: #ff9b95;
+        --action-bg: #3a404b;   --action-fg: #d3d8e0;
+        --on-ring: #a9c4ff;
+        --off-fg: #555b66;
+    }
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    -webkit-tap-highlight-color: transparent;
+}
+
+.app-container {
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh; /* mobile: ignore the browser bars */
+    padding: var(--gap);
+    padding-bottom: max(var(--gap), env(safe-area-inset-bottom));
+    gap: var(--gap);
+}
+
+/* ---- text area ----
+   main.js stacks two layers: .buffer-view (what you see: text, the word being
+   typed underlined, a cursor that doesn't blink) under .buffer-input (the
+   textarea, invisible, which takes taps to move the cursor). Both must share
+   the same box and font so a tap lands on the right character. */
+
+.header-area {
+    position: relative;
+    height: 36%;
+    width: 100%;
+    flex-shrink: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    overflow: hidden;
+}
+
+.header-area:focus-within {
+    border-color: var(--accent);
+}
+
+.header-area textarea,
+.buffer-view {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 12px 14px;
+    /* The counter and language mark get their own strip at the top, so the
+       text uses the full width and wraps at the edge (main.js sets --mark-h). */
+    padding-top: calc(var(--mark-h, 32px) + 14px);
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font: 400 clamp(1.8rem, 8vw, 2.8rem) / 1.4 var(--font);
+    letter-spacing: normal;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    word-break: normal;
+    overflow-y: auto;
+    scrollbar-width: none; /* a scrollbar would make the two layers wrap differently */
+}
+
+.header-area textarea::-webkit-scrollbar,
+.buffer-view::-webkit-scrollbar {
+    display: none;
+}
+
+.header-area textarea {
+    resize: none;
+    outline: none;
+}
+
+.header-area textarea.buffer-input {
+    z-index: 1;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    caret-color: transparent; /* the steady cursor is drawn in .buffer-view */
+}
+
+.header-area textarea::placeholder {
+    color: var(--muted);
+    -webkit-text-fill-color: var(--muted);
+}
+
+.buffer-view {
+    pointer-events: none;
+}
+
+.buffer-view .pending {
+    color: var(--accent);
+    text-decoration: underline 2px;
+    text-underline-offset: 0.18em;
+}
+
+.buffer-view .caret {
+    display: inline-block;
+    width: 0;
+    height: 1.15em;
+    margin-right: -2px;
+    border-left: 2px solid var(--accent);
+    vertical-align: -0.2em;
+}
+
+.header-area:not(:focus-within) .caret {
+    opacity: 0.35;
+}
+
+/* Counter and language mark, top right (bottom right in the side layout) */
+.status-bar {
+    position: absolute;
+    z-index: 2;
+    top: 8px;
+    right: 8px;
+    left: 8px;
+    justify-content: flex-end;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    pointer-events: none;
+}
+
+.status-mark {
+    padding: 3px 12px;
+    border-radius: 999px;
+    background: var(--action-bg);
+    color: var(--action-fg);
+    font: 600 clamp(1.05rem, 2.6vw, 1.35rem) / 1.4 var(--font);
+    white-space: nowrap;
+}
+
+/* Input mode (Replace, Edit phrase): the question on the left of the strip,
+   and the box takes the tone-key color so it can't be mistaken for the text. */
+.prompt-mark {
+    margin-right: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    background: var(--tone-fg);
+    color: var(--surface);
+}
+
+.prompt-mark[hidden] {
+    display: none;
+}
+
+.header-area.input-mode {
+    border: 2px solid var(--tone-fg);
+    background: var(--tone-bg);
+}
+
+.header-area.input-mode .buffer-view .pending,
+.header-area.input-mode .buffer-view .caret {
+    color: var(--tone-fg);
+    border-color: var(--tone-fg);
+}
+
+.count-mark {
+    background: transparent;
+    color: var(--muted);
+    font-weight: 400;
+}
+
+/* ---- candidate bar + keys ---- */
+
+.button-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    grid-template-rows: 4fr 6fr 6fr;
+    gap: var(--gap);
+    width: 100%;
+    min-height: 0;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.button-grid button {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    border-radius: var(--radius);
+    background: var(--input-bg);
+    color: var(--input-fg);
+    box-shadow: var(--shadow);
+    font: 500 1.5rem / 1 var(--font); /* main.js sets the size, shared per row */
+    letter-spacing: 0.01em;
+    white-space: pre; /* one line, unless main.js splits a long label in two */
+    line-height: 1.15;
+    overflow: hidden;
+    cursor: pointer;
+    touch-action: manipulation; /* no double-tap zoom on fast typing */
+    transition: filter 60ms, transform 60ms;
+}
+
+.button-grid button:active,
+.button-grid button.pressed {
+    filter: var(--press);
+    transform: translateY(1px);
+    box-shadow: none;
+}
+
+/* key colors by what the key does (data-kind is set in main.js) */
+.button-grid button[data-kind="group"]   { background: var(--group-bg);   color: var(--group-fg); }
+.button-grid button[data-kind="vowel"]   { background: var(--vowel-bg);   color: var(--vowel-fg); }
+.button-grid button[data-kind="coda"]    { background: var(--coda-bg);    color: var(--coda-fg); }
+.button-grid button[data-kind="tone"]    { background: var(--tone-bg);    color: var(--tone-fg); }
+.button-grid button[data-kind="punc"]    { background: var(--punc-bg);    color: var(--punc-fg); }
+.button-grid button[data-kind="space"]   { background: var(--space-bg);   color: var(--space-fg); }
+.button-grid button[data-kind="fn"]      { background: var(--fn-bg);      color: var(--fn-fg); font-weight: 600; }
+.button-grid button[data-kind="menu"]    { background: var(--menu-bg);    color: var(--menu-fg); }
+.button-grid button[data-kind="edit"]    { background: var(--edit-bg);    color: var(--edit-fg); }
+.button-grid button[data-kind="action"]  { background: var(--action-bg);  color: var(--action-fg); }
+
+/* Candidates: the bar (row "0"), and every slot of the expanded list */
+.button-grid button[data-kind="cand"] {
+    background: var(--cand);
+    color: var(--text);
+    box-shadow: none;
+    border: 1px solid var(--border);
+    font-weight: 400;
+}
+
+
+/* Slot 1: what Space commits */
+.button-grid button.first[data-kind="cand"] {
+    color: var(--cand-first);
+    border-color: var(--cand-first);
+    font-weight: 600;
+}
+
+/* Nothing in this slot */
+.button-grid button[data-kind="empty"],
+.button-grid button[data-kind="none"] {
+    background: transparent;
+    box-shadow: none;
+    border: 1px dashed var(--border);
+    cursor: default;
+}
+
+.button-grid button[data-kind="empty"]:active,
+.button-grid button[data-kind="none"]:active {
+    filter: none;
+    transform: none;
+}
+
+/* The smaller second line of a Chinese key label: ㄅ over ㄆㄇㄈ.
+   main.js sets its size. */
+.button-grid button .sub {
+    display: block;
+    line-height: 1.2;
+    margin-top: 0.2em;
+    font-weight: 400;
+    opacity: 0.75;
+}
+
+/* Disabled keys (codas after a coda, after ㄭ/ㄦ) */
+.button-grid button.off,
+.button-grid button:disabled {
+    background: transparent;
+    border: 1px dashed var(--border);
+    color: var(--off-fg);
+    box-shadow: none;
+    cursor: default;
+    filter: saturate(0.3);
+    transform: none;
+}
+
+/* Selected consonant group */
+.button-grid button.on {
+    box-shadow: inset 0 0 0 3px var(--on-ring);
+}
+
+/* Short screens (landscape phones): smaller text area */
+@media (max-height: 500px) {
+    .header-area {
+        height: 26%;
+    }
+    .button-grid {
+        grid-template-rows: 3fr 5fr 5fr;
+    }
+}
+
+/* Side layout (◨ in the Fn bar): keys on the left, text box on the right */
+.app-container.side {
+    flex-direction: row-reverse;
+}
+
+.app-container.side .header-area {
+    height: 100%;
+    width: 28%;
+}
+
+.app-container.side .header-area textarea,
+.app-container.side .buffer-view {
+    padding-top: 12px;
+    padding-bottom: calc(var(--mark-h, 32px) + 14px); /* the marks' strip is at the bottom here */
+    font-size: clamp(1.2rem, 2.6vw, 2.2rem);
+}
+
+.app-container.side .status-bar {
+    top: auto;
+    bottom: 8px;
+    flex-wrap: wrap;
+}
+
+/* ---- cross-browser sync button, display-only mode, and modal ---- */
+
+.status-mark.sync-mark,
+.status-mark.display-btn {
+    pointer-events: auto;
+    border: none;
+    font-family: var(--font);
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.status-mark.sync-mark:active,
+.status-mark.display-btn:active {
+    filter: var(--press);
+}
+
+.sync-mark[data-sync="wait"] {
+    background: var(--tone-bg);
+    color: var(--tone-fg);
+}
+
+.sync-mark[data-sync="on"] {
+    background: var(--coda-bg);
+    color: var(--coda-fg);
+}
+
+.display-btn.on {
+    box-shadow: inset 0 0 0 2px var(--on-ring);
+}
+
+.app-container.display-only .header-area {
+    height: 100%;
+    width: 100%;
+    flex: 1;
+}
+
+.app-container.display-only .display-view {
+    pointer-events: auto;
+    user-select: text;
+    -webkit-user-select: text;
+    font-size: calc(clamp(1.9rem, 8.2vw, 3.2rem) * var(--display-scale, 1.2));
+}
+
+.app-container.display-only .display-placeholder {
+    color: var(--muted);
+}
+
+.app-container.display-only.flipped {
+    transform: rotate(180deg);
+}
+
+.sync-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(0, 0, 0, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.sync-backdrop[hidden] {
+    display: none;
+}
+
+.sync-modal {
+    width: 100%;
+    max-width: 380px;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.sync-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 1.15rem;
+}
+
+.sync-close {
+    min-width: 36px;
+    min-height: 36px;
+    border: none;
+    border-radius: var(--radius);
+    background: var(--action-bg);
+    color: var(--action-fg);
+    font: 600 1rem / 1 var(--font);
+    cursor: pointer;
+}
+
+.sync-desc {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.92rem;
+    line-height: 1.45;
+}
+
+.sync-row {
+    display: flex;
+    gap: 8px;
+}
+
+.sync-row input {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+    color: var(--text);
+    font: 600 1.25rem / 1.2 var(--font);
+    letter-spacing: 0.08em;
+}
+
+.sync-row input:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+.sync-mini-btn,
+.sync-btn {
+    min-height: 44px;
+    padding: 8px 14px;
+    border: none;
+    border-radius: var(--radius);
+    background: var(--action-bg);
+    color: var(--action-fg);
+    font: 600 0.98rem / 1.2 var(--font);
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.sync-btn.primary {
+    background: var(--fn-bg);
+    color: var(--fn-fg);
+}
+
+.sync-btn.danger {
+    background: var(--edit-bg);
+    color: var(--edit-fg);
+}
+
+.sync-mini-btn:active,
+.sync-btn:active,
+.sync-close:active {
+    filter: var(--press);
+}
+
+.sync-status {
+    font-size: 0.9rem;
+    color: var(--muted);
+}
+
+.sync-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sync-actions .sync-btn[hidden] {
+    display: none;
+}
