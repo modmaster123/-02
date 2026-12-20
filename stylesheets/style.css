@@ -428,6 +428,16 @@ body {
     box-shadow: inset 0 0 0 2px var(--on-ring);
 }
 
+.display-bar {
+    flex-wrap: wrap;
+}
+
+.display-btn svg {
+    width: 1.05em;
+    height: 1.05em;
+    vertical-align: -0.14em;
+}
+
 .app-container.display-only .header-area {
     height: 100%;
     width: 100%;

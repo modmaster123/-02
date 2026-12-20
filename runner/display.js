@@ -7,6 +7,7 @@ const bar = document.getElementById("display-bar");
 const btn_smaller = document.getElementById("btn-smaller");
 const btn_larger = document.getElementById("btn-larger");
 const btn_flip = document.getElementById("btn-flip");
+const btn_fullscreen = document.getElementById("btn-fullscreen");
 const btn_room = document.getElementById("btn-room");
 
 const SCALE_MIN = 0.6;
@@ -204,6 +205,53 @@ btn_flip.addEventListener("click", () => {
   apply_prefs();
 });
 
+const ICON_FS_ENTER =
+  '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3"/></svg>';
+const ICON_FS_EXIT =
+  '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="M6 3v3H3M13 6h-3V3M10 13v-3h3M3 10h3v3"/></svg>';
+
+const is_fullscreen = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+
+function sync_fullscreen_ui() {
+  const active = is_fullscreen();
+  btn_fullscreen.classList.toggle("on", active);
+  btn_fullscreen.innerHTML = active ? ICON_FS_EXIT : ICON_FS_ENTER;
+  const label = active ? "退出全螢幕" : "全螢幕";
+  btn_fullscreen.title = label;
+  btn_fullscreen.setAttribute("aria-label", label);
+  update_mark_height();
+}
+
+async function toggle_fullscreen() {
+  const el = document.documentElement;
+  if (is_fullscreen()) {
+    try {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else await document.webkitExitFullscreen?.();
+    } catch {}
+  } else {
+    try {
+      if (el.requestFullscreen) {
+        try {
+          await el.requestFullscreen({ navigationUI: "hide" });
+        } catch {
+          await el.requestFullscreen();
+        }
+      } else {
+        await el.webkitRequestFullscreen?.();
+      }
+    } catch {}
+  }
+  sync_fullscreen_ui();
+  request_wake_lock();
+}
+
+btn_fullscreen.addEventListener("click", toggle_fullscreen);
+document.addEventListener("fullscreenchange", sync_fullscreen_ui);
+document.addEventListener("webkitfullscreenchange", sync_fullscreen_ui);
+
 btn_room.addEventListener("click", open_modal);
 
 // Keep screen awake on supported mobile browsers while displaying text.
@@ -229,6 +277,7 @@ document.fonts?.ready.then(() => {
 });
 
 apply_prefs();
+sync_fullscreen_ui();
 update_mark_height();
 
 const url_room = normalize_room(new URLSearchParams(location.search).get("room"));
