@@ -448,6 +448,7 @@ body {
     pointer-events: auto;
     user-select: text;
     -webkit-user-select: text;
+    padding-left: calc(14px + var(--display-offset, 0%));
     font-size: calc(clamp(1.9rem, 8.2vw, 3.2rem) * var(--display-scale, 1.2));
 }
 

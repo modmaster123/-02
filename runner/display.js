@@ -6,6 +6,7 @@ const view = document.getElementById("display-view");
 const bar = document.getElementById("display-bar");
 const btn_smaller = document.getElementById("btn-smaller");
 const btn_larger = document.getElementById("btn-larger");
+const btn_shift = document.getElementById("btn-shift");
 const btn_flip = document.getElementById("btn-flip");
 const btn_fullscreen = document.getElementById("btn-fullscreen");
 const btn_room = document.getElementById("btn-room");
@@ -13,8 +14,10 @@ const btn_room = document.getElementById("btn-room");
 const SCALE_MIN = 0.6;
 const SCALE_MAX = 2.4;
 const SCALE_STEP = 0.2;
+const SHIFT_STEPS = [0, 15, 30, 45, 60];
 
 let scale = 1.2;
+let shift_idx = 0;
 let flipped = false;
 let current_state = { before: "", waiting: "", after: "" };
 
@@ -32,10 +35,22 @@ function load_num(key, fallback) {
 }
 
 scale = load_num("display_scale", 1.2);
+try {
+  const saved_shift = Number(localStorage.getItem("display_shift"));
+  const found = SHIFT_STEPS.indexOf(saved_shift);
+  if (found >= 0) shift_idx = found;
+} catch {}
 try { flipped = localStorage.getItem("display_flip") === "1"; } catch {}
 
 function apply_prefs() {
   app.style.setProperty("--display-scale", scale.toFixed(1));
+  const shift_pct = SHIFT_STEPS[shift_idx];
+  app.style.setProperty("--display-offset", shift_pct + "%");
+  btn_shift.classList.toggle("on", shift_pct > 0);
+  btn_shift.textContent = shift_pct > 0 ? "→ " + shift_pct + "%" : "→";
+  const shift_label = shift_pct > 0 ? `文字往右移（目前 ${shift_pct}%）` : "文字往右移";
+  btn_shift.title = shift_label;
+  btn_shift.setAttribute("aria-label", shift_label);
   app.classList.toggle("flipped", flipped);
   btn_flip.classList.toggle("on", flipped);
 }
@@ -196,6 +211,14 @@ btn_larger.addEventListener("click", () => {
   scale = Math.min(SCALE_MAX, Math.round((scale + SCALE_STEP) * 10) / 10);
   save("display_scale", scale);
   apply_prefs();
+  render_state(current_state);
+});
+
+btn_shift.addEventListener("click", () => {
+  shift_idx = (shift_idx + 1) % SHIFT_STEPS.length;
+  save("display_shift", SHIFT_STEPS[shift_idx]);
+  apply_prefs();
+  update_mark_height();
   render_state(current_state);
 });
 
