@@ -46,6 +46,9 @@ function apply_prefs() {
   app.style.setProperty("--display-scale", scale.toFixed(1));
   const shift_pct = SHIFT_STEPS[shift_idx];
   app.style.setProperty("--display-offset", shift_pct + "%");
+  const base_w = header.clientWidth || view.clientWidth || globalThis.innerWidth || 0;
+  const shift_px = Math.round(14 + base_w * (shift_pct / 100));
+  view.style.paddingLeft = shift_px + "px";
   btn_shift.classList.toggle("on", shift_pct > 0);
   btn_shift.textContent = shift_pct > 0 ? "→ " + shift_pct + "%" : "→";
   const shift_label = shift_pct > 0 ? `文字往右移（目前 ${shift_pct}%）` : "文字往右移";
@@ -244,6 +247,7 @@ function sync_fullscreen_ui() {
   const label = active ? "退出全螢幕" : "全螢幕";
   btn_fullscreen.title = label;
   btn_fullscreen.setAttribute("aria-label", label);
+  apply_prefs();
   update_mark_height();
 }
 
@@ -291,6 +295,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 addEventListener("resize", () => {
+  apply_prefs();
   update_mark_height();
   render_state(current_state);
 });
